@@ -4,6 +4,14 @@ Windows says "The action can't be completed because the file is open in another 
 
 It's a single ~390 KB exe with no installer or runtime. It sits in the tray using under 1 MB of RAM and no CPU while idle.
 
+## Download
+
+Get `unLocked.exe` from the [latest release](https://github.com/heyEnvy/unLocked/releases/latest) and double-click it. There's nothing to install. Its icon appears in the tray, which may be hidden under the `^` arrow.
+
+The first time you run it, Windows may say "Windows protected your PC", because the exe isn't signed. Click **More info**, then **Run anyway**.
+
+Move the exe somewhere it can stay (a folder in Documents works) before you turn on Start with Windows, since Windows remembers where it was.
+
 ## What it does
 
 When Explorer shows the *File In Use* or *Folder In Use* dialog, unLocked opens a small window next to it listing the process that has the file open. Free the file there, then click **Try Again** in the Windows dialog.
