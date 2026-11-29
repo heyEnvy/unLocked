@@ -1,5 +1,5 @@
 [package]
-name = "lockfix"
+name = "unlocked"
 version = "0.1.0"
 edition = "2024"
 description = "Shows what's locking a file, folder or drive on Windows, and lets you release it."

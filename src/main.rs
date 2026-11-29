@@ -1,9 +1,9 @@
 #![windows_subsystem = "windows"]
-//! lockfix                  tray icon, watches for "File In Use"
-//! lockfix <path>           results window
-//! lockfix --dialog <hwnd>  results window for an Explorer dialog
-//! lockfix --eject <letter> eject, or show what's blocking it
-//! lockfix --list <path>    print holders to stdout
+//! unlocked                  tray icon, watches for "File In Use"
+//! unlocked <path>           results window
+//! unlocked --dialog <hwnd>  results window for an Explorer dialog
+//! unlocked --eject <letter> eject, or show what's blocking it
+//! unlocked --list <path>    print holders to stdout
 //!
 //! Scans run in their own process so the tray stays small and nothing
 //! the scan opened can keep the file locked.

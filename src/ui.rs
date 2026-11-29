@@ -90,7 +90,7 @@ pub fn run(opts: Options) {
         };
         let _ = InitCommonControlsEx(&icc);
         let hinst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
-        let class = w!("LockfixResults");
+        let class = w!("UnlockedResults");
         let wc = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(wndproc),

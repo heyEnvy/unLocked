@@ -15,7 +15,7 @@ use crate::dialog::{self, DIALOG_CLASS};
 use crate::eject;
 use crate::util::{self, APP};
 
-pub const TRAY_CLASS: PCWSTR = w!("LockfixTray");
+pub const TRAY_CLASS: PCWSTR = w!("UnlockedTray");
 /// sent by `--eject` on success, wParam is the drive letter
 pub const WM_EJECTED: u32 = WM_APP + 2;
 const WM_TRAYICON: u32 = WM_APP + 1;
@@ -28,7 +28,7 @@ const ID_EXIT: u32 = 9;
 const ID_DRIVE: u32 = 100;
 
 const MENU_KEYS: [&str; 2] =
-    [r"Software\Classes\AllFilesystemObjects\shell\LockFix", r"Software\Classes\Drive\shell\LockFix"];
+    [r"Software\Classes\AllFilesystemObjects\shell\unLocked", r"Software\Classes\Drive\shell\unLocked"];
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
 thread_local! {
@@ -39,7 +39,7 @@ thread_local! {
 
 pub fn run() {
     unsafe {
-        let mutex = CreateMutexW(None, true, w!("Local\\LockFix.Tray"));
+        let mutex = CreateMutexW(None, true, w!("Local\\unLocked.Tray"));
         if mutex.is_err() || GetLastError() == ERROR_ALREADY_EXISTS {
             return;
         }
@@ -51,7 +51,7 @@ pub fn run() {
         let Ok(hwnd) = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             TRAY_CLASS,
-            w!("LockFix"),
+            w!("unLocked"),
             WS_POPUP,
             0,
             0,
@@ -120,7 +120,7 @@ fn add_icon(hwnd: HWND) {
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_TRAYICON;
     nid.hIcon = util::padlock_icon(unsafe { GetSystemMetrics(SM_CXSMICON) } as u32);
-    let tip = if util::is_elevated() { "LockFix (admin)" } else { "LockFix" };
+    let tip = if util::is_elevated() { "unLocked (admin)" } else { "unLocked" };
     copy(&mut nid.szTip, tip);
     unsafe {
         let _ = Shell_NotifyIconW(NIM_ADD, &nid);
