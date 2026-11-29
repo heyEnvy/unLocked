@@ -1,0 +1,67 @@
+# LockFix
+
+Windows says "The action can't be completed because the file is open in another program" and doesn't tell you which program. LockFix finds it and lets you close it or release the file.
+
+It's a single ~390 KB exe with no installer or runtime. It sits in the tray using under 1 MB of RAM and no CPU while idle.
+
+## What it does
+
+When Explorer shows the *File In Use* or *Folder In Use* dialog, LockFix opens a small window next to it listing the process that has the file open. Free the file there, then click **Try Again** in the Windows dialog.
+
+You can also check any file, folder or drive yourself: right-click it and pick "What's locking this?".
+
+Opened on an installed app's folder, LockFix offers an **Uninstall...** button. It closes everything running from that folder and then starts the app's own uninstaller.
+
+The tray menu has an *Eject drive* list for USB and removable drives. If Windows refuses to eject one, LockFix shows what's using it and lets you try again.
+
+For files held by system processes that can't be closed, you can schedule the file to be deleted on the next reboot.
+
+When several apps are listed, select the rows you want before using these buttons:
+
+| Button | What it does |
+|---|---|
+| Close app | Asks the app to close, the same as clicking its X. Start with this one. For Explorer, only the folder windows showing the locked path are closed. |
+| End process | Kills the process. Anything unsaved in it is lost. |
+| Release handle | Closes just the file handle and leaves the app running. The app isn't told, so it may crash or lose changes. |
+| Run as admin | Scans again with admin rights, which shows locks held by elevated apps and services. |
+
+LockFix finds open file and folder handles (including a terminal whose current directory is inside the folder), programs running from the folder, and loaded DLLs.
+
+## Usage
+
+Run `lockfix.exe` and a padlock shows up in the tray. Its menu lets you add "What's locking this?" to the right-click menu (on Windows 11 it's under *Show more options*), start LockFix with Windows, and eject drives.
+
+Command line:
+
+```
+lockfix                     tray icon + File In Use watcher
+lockfix <path>              show what's locking a file, folder or drive
+lockfix --eject E           eject drive E:, showing what blocks it if Windows refuses
+lockfix --list <path>       print holders to stdout (for scripts)
+```
+
+The only settings are the right-click entry and the startup entry, both stored under `HKCU` in the registry.
+
+## Limits
+
+- Without admin rights you can't see locks held by elevated apps and services. Use **Run as admin**, or *Restart as administrator* from the tray menu.
+- The dialog watcher only recognizes the English dialog titles.
+- Some handles block forever when asked for their name, usually a program watching a folder with a synchronous `ReadDirectoryChangesW`. LockFix gives up on those after 250 ms instead of hanging, so that program won't be listed.
+
+## Build
+
+```
+cargo build --release
+```
+
+I build it with the GNU toolchain (`stable-x86_64-pc-windows-gnu`). MSVC should work too but I haven't tried it. The exe ends up in `target\release\lockfix.exe`.
+
+## How it works
+
+The tray is a hidden window with a `SetWinEventHook(EVENT_OBJECT_SHOW)` hook that waits for Explorer's `OperationStatusWindow` to appear, then polls its title while it's open. The locked item's name is read from the dialog with UI Automation.
+
+A scan reads the system handle table with `NtQuerySystemInformation` and resolves handle names on a separate thread with a timeout. It also checks each process's exe and loaded modules, and compares everything as NT paths.
+
+Each scan runs in its own short-lived process, so nothing the scan opens can keep your file locked after the window closes.
+
+MIT licensed.
