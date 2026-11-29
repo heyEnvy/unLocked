@@ -1,6 +1,6 @@
 [package]
 name = "unlocked"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 description = "Shows what's locking a file, folder or drive on Windows, and lets you release it."
 license = "MIT"
@@ -13,6 +13,7 @@ windows = { version = "0.58", features = [
   "Win32_Foundation",
   "Win32_Globalization",
   "Win32_Graphics_Gdi",
+  "Win32_NetworkManagement_IpHelper",
   "Win32_Security",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",

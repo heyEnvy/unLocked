@@ -24,6 +24,7 @@ const TIMER_WATCH: usize = 1;
 const ID_MENU: u32 = 2;
 const ID_STARTUP: u32 = 3;
 const ID_ADMIN: u32 = 4;
+const ID_PORTS: u32 = 5;
 const ID_EXIT: u32 = 9;
 const ID_DRIVE: u32 = 100;
 
@@ -252,6 +253,7 @@ fn show_menu(hwnd: HWND) {
                 AppendMenuW(drives_menu, MF_STRING, (ID_DRIVE + i as u32) as usize, &HSTRING::from(d.label.as_str()));
         }
         let _ = AppendMenuW(menu, MF_POPUP, drives_menu.0 as usize, w!("Eject drive"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_PORTS as usize, w!("Ports in use..."));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         let check = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
         let _ = AppendMenuW(
@@ -281,6 +283,9 @@ fn show_menu(hwnd: HWND) {
         trim();
         match cmd {
             ID_MENU => set_menu(!menu_enabled()),
+            ID_PORTS => {
+                util::relaunch(&["--port".into()], false);
+            }
             ID_STARTUP => set_startup(!startup_enabled()),
             ID_ADMIN => {
                 // new copy waits for us to exit (single-instance mutex)

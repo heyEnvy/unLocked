@@ -109,7 +109,11 @@ pub fn run(opts: Options) {
         let Ok(hwnd) = CreateWindowExW(
             ex,
             class,
-            &HSTRING::from(format!("{} - what's locking this?", util::APP)),
+            &HSTRING::from(match opts.target {
+                Target::Port(Some(_)) => format!("{} - what's using this port?", util::APP),
+                Target::Port(None) => format!("{} - ports in use", util::APP),
+                _ => format!("{} - what's locking this?", util::APP),
+            }),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -180,6 +184,8 @@ pub fn run(opts: Options) {
             Target::Name { .. } => {
                 format!("What's locking:  {}   (name from Explorer's dialog)", opts.target.describe())
             }
+            Target::Port(Some(p)) => format!("What's using port {p}"),
+            Target::Port(None) => "Ports in use: TCP ports open for connections, and UDP ports".into(),
         };
         SetWindowTextW(header, &HSTRING::from(header_text)).ok();
 
@@ -328,6 +334,7 @@ fn cell_text(s: &State, row: usize, col: i32, out: &mut [u16]) {
             Kind::Handle(_) => "open".to_string(),
             Kind::Image => "running from here".to_string(),
             Kind::Module => "loaded DLL".to_string(),
+            Kind::Port(p) => p.clone(),
         },
         _ => {
             let mut buf = [0u16; 260];
@@ -404,7 +411,17 @@ fn show_results(hwnd: HWND, result: ScanResult, app: Option<App>) {
 
         let procs: BTreeSet<u32> = s.hits.iter().map(|h| h.pid).collect();
         let mut text = s.opts.note.clone().map(|n| format!("{n}  ")).unwrap_or_default();
-        if s.hits.is_empty() {
+        let port = matches!(s.opts.target, Target::Port(_));
+        if port {
+            let n = procs.len();
+            text += &match (&s.opts.target, s.hits.is_empty()) {
+                (Target::Port(Some(p)), true) => format!("Nothing is using port {p} right now."),
+                (Target::Port(Some(_)), false) => {
+                    format!("{n} {} using it.", if n == 1 { "app is" } else { "apps are" })
+                }
+                _ => format!("{} ports held by {n} apps. Select a row, then close the app or end it.", s.hits.len()),
+            };
+        } else if s.hits.is_empty() {
             text += "Nothing has it open right now.";
             if s.opts.from_dialog {
                 text += " Click Try Again in the Windows dialog.";
@@ -420,7 +437,7 @@ fn show_results(hwnd: HWND, result: ScanResult, app: Option<App>) {
         if let Some(a) = &s.app {
             text += &format!("  Installed here: {}.", a.name);
         }
-        if !s.elevated {
+        if !s.elevated && !port {
             text += "  Not admin: locks held by admin apps are hidden.";
         }
         let _ = SetWindowTextW(s.status, &HSTRING::from(text));
@@ -431,7 +448,8 @@ fn show_results(hwnd: HWND, result: ScanResult, app: Option<App>) {
         for &(id, b) in &s.buttons {
             let (visible, enabled) = match id {
                 ID_CLOSE | ID_END => (true, any),
-                ID_RELEASE => (true, any_handle),
+                ID_RELEASE => (!port, any_handle),
+                // ports list every app without admin; ending an admin app still needs it
                 ID_ADMIN => (!s.elevated, true),
                 ID_REBOOT => (is_file, true),
                 ID_UNINSTALL => (s.app.is_some(), true),

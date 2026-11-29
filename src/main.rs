@@ -4,12 +4,15 @@
 //! unlocked --dialog <hwnd>  results window for an Explorer dialog
 //! unlocked --eject <letter> eject, or show what's blocking it
 //! unlocked --list <path>    print holders to stdout
+//! unlocked --port [n]       results window for one port, or all ports in use
+//! unlocked --list-ports [n] print port owners to stdout
 //!
 //! Scans run in their own process so the tray stays small and nothing
 //! the scan opened can keep the file locked.
 
 mod dialog;
 mod eject;
+mod ports;
 mod scan;
 mod tray;
 mod ui;
@@ -44,6 +47,11 @@ fn main() {
             tray::run();
         }
         Some("--list") => list(&arg(1)),
+        Some("--list-ports") => print_hits(&scan::scan(&Target::Port(arg(1).parse().ok()))),
+        Some("--port") => {
+            let target = Target::Port(arg(1).parse().ok());
+            ui::run(Options { target, near: None, note: None, eject: None, from_dialog: false });
+        }
         Some("--dialog") => {
             let hwnd = HWND(arg(1).parse::<isize>().unwrap_or(0) as *mut _);
             // dialog may already be gone
@@ -107,12 +115,16 @@ fn list(path: &str) {
         Ok(t) => t,
         Err(e) => return println!("error: {e}"),
     };
-    let r = scan::scan(&t);
+    print_hits(&scan::scan(&t));
+}
+
+fn print_hits(r: &scan::ScanResult) {
     for h in &r.hits {
         let kind = match &h.kind {
             Kind::Handle(v) => format!("handle x{}", v.len()),
             Kind::Image => "exe".into(),
             Kind::Module => "dll".into(),
+            Kind::Port(p) => p.clone(),
         };
         println!("{}\t{}\t{}\t{}", h.process, h.pid, kind, h.path);
     }

@@ -32,6 +32,8 @@ pub enum Target {
     Path { nt: Vec<u16>, dos: String, is_dir: bool },
     /// From Explorer's dialog: just the name, plus the source folder if shown.
     Name { name: Vec<u16>, hint: Option<Vec<u16>>, folder: bool },
+    /// A TCP or UDP port, or every port in use
+    Port(Option<u16>),
 }
 
 impl Target {
@@ -74,6 +76,8 @@ impl Target {
         match self {
             Target::Path { dos, .. } => dos.clone(),
             Target::Name { name, .. } => String::from_utf16_lossy(name),
+            Target::Port(Some(p)) => format!("port {p}"),
+            Target::Port(None) => "ports in use".into(),
         }
     }
 
@@ -97,6 +101,7 @@ impl Target {
                     None => true,
                 })
             }
+            Target::Port(_) => None,
         }
     }
 }
@@ -114,6 +119,8 @@ pub enum Kind {
     Handle(Vec<usize>),
     Image,
     Module,
+    /// like "TCP port 3000"
+    Port(String),
 }
 
 #[derive(Clone)]
@@ -130,6 +137,9 @@ pub struct ScanResult {
 }
 
 pub fn scan(target: &Target) -> ScanResult {
+    if let Target::Port(p) = target {
+        return crate::ports::scan(*p);
+    }
     let t0 = Instant::now();
     let names = process_names();
     let self_pid = unsafe { GetCurrentProcessId() };
