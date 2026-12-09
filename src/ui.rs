@@ -10,13 +10,14 @@ use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreate
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForMultipleObjects};
 use windows::Win32::UI::Controls::*;
-use windows::Win32::UI::HiDpi::{GetDpiForWindow, SystemParametersInfoForDpi};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowserApp, PathCompactPathW, PathCreateFromUrlW, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Interface, PCWSTR, PWSTR, VARIANT, w};
 
 use crate::scan::{self, Hit, Kind, ScanResult, Target};
+use crate::style;
 use crate::uninstall::{self, App};
 use crate::util::{self, error, info, msg};
 
@@ -98,7 +99,7 @@ pub fn run(opts: Options) {
             hIcon: util::padlock_icon(32),
             hIconSm: util::padlock_icon(16),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
-            hbrBackground: GetSysColorBrush(COLOR_WINDOW),
+            hbrBackground: CreateSolidBrush(COLORREF(style::BG)),
             lpszClassName: class,
             ..Default::default()
         };
@@ -126,6 +127,8 @@ pub fn run(opts: Options) {
         ) else {
             return;
         };
+        style::init();
+        style::frame(hwnd);
         let dpi = GetDpiForWindow(hwnd);
 
         let child = |class: PCWSTR, text: &str, style: WINDOW_STYLE, ex: WINDOW_EX_STYLE, id: i32| {
@@ -150,14 +153,16 @@ pub fn run(opts: Options) {
             WC_LISTVIEWW,
             "",
             WS_TABSTOP | WINDOW_STYLE(LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA),
-            WS_EX_CLIENTEDGE,
+            WINDOW_EX_STYLE(0),
             100,
         );
         let status = child(w!("STATIC"), "", WINDOW_STYLE(SS_NOPREFIX), WINDOW_EX_STYLE(0), 0);
         let buttons: Vec<(i32, HWND)> = BUTTONS
             .iter()
             .map(|&(id, text)| {
-                (id, child(w!("BUTTON"), text, WS_TABSTOP | WINDOW_STYLE(BS_PUSHBUTTON as u32), WINDOW_EX_STYLE(0), id))
+                let button = child(w!("BUTTON"), text, WS_TABSTOP | WINDOW_STYLE(BS_OWNERDRAW as u32), WINDOW_EX_STYLE(0), id);
+                style::hover_button(button);
+                (id, button)
             })
             .collect();
 
@@ -167,6 +172,13 @@ pub fn run(opts: Options) {
             WPARAM(0),
             LPARAM((LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER) as isize),
         );
+        style::dark_control(list, w!(""));
+        let columns = HWND(SendMessageW(list, LVM_GETHEADER, WPARAM(0), LPARAM(0)).0 as *mut _);
+        style::dark_control(columns, w!("DarkMode_ItemsView"));
+        style::dark_header(list);
+        for (message, color) in [(LVM_SETBKCOLOR, style::BG), (LVM_SETTEXTBKCOLOR, style::BG), (LVM_SETTEXTCOLOR, style::TEXT)] {
+            SendMessageW(list, message, WPARAM(0), LPARAM(color as isize));
+        }
         for (i, (name, width)) in
             [("Process", 150), ("PID", 60), ("Holds it as", 120), ("Path", 460)].iter().enumerate()
         {
@@ -223,17 +235,7 @@ pub fn run(opts: Options) {
 }
 
 fn make_font(dpi: u32) -> HFONT {
-    unsafe {
-        let mut ncm = NONCLIENTMETRICSW { cbSize: size_of::<NONCLIENTMETRICSW>() as u32, ..Default::default() };
-        let _ = SystemParametersInfoForDpi(
-            SPI_GETNONCLIENTMETRICS.0,
-            ncm.cbSize,
-            Some(&mut ncm as *mut _ as *mut _),
-            0,
-            dpi,
-        );
-        CreateFontIndirectW(&ncm.lfMessageFont)
-    }
+    style::font(scale(14, dpi), false)
 }
 
 fn apply_font(hwnd: HWND, font: HFONT) {
@@ -281,7 +283,7 @@ fn place(hwnd: HWND, near: Option<HWND>, dpi: u32) {
 }
 
 fn layout(hwnd: HWND) {
-    let Some((header, list, status, buttons)) = with(|s| (s.header, s.list, s.status, s.buttons.clone())) else {
+    let Some((header, list, status, buttons, font)) = with(|s| (s.header, s.list, s.status, s.buttons.clone(), s.font)) else {
         return;
     };
     unsafe {
@@ -300,16 +302,32 @@ fn layout(hwnd: HWND) {
             if !IsWindowVisible(b).as_bool() {
                 continue;
             }
-            let bw = scale(if id == ID_REBOOT || id == ID_RELEASE { 120 } else { 100 }, dpi);
+            let label = BUTTONS.iter().find(|b| b.0 == id).map_or("", |b| b.1);
+            let bw = text_width(hwnd, font, label) + scale(32, dpi);
             let bx = if id == ID_REFRESH { rc.right - m - bw } else { x };
             let _ = MoveWindow(b, bx, by, bw, bh, true);
             x += bw + gap;
         }
+        let _ = RedrawWindow(hwnd, None, None, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
     }
     fit_paths();
 }
 
 /// Path column takes the leftover width.
+/// Pixel width of a label in the window font, so buttons fit their text.
+fn text_width(hwnd: HWND, font: HFONT, text: &str) -> i32 {
+    unsafe {
+        let dc = GetDC(hwnd);
+        let old = SelectObject(dc, font);
+        let wide: Vec<u16> = text.encode_utf16().collect();
+        let mut size = SIZE::default();
+        let _ = GetTextExtentPoint32W(dc, &wide, &mut size);
+        SelectObject(dc, old);
+        ReleaseDC(hwnd, dc);
+        size.cx
+    }
+}
+
 fn fit_paths() {
     let Some(list) = with(|s| s.list) else { return };
     unsafe {
@@ -787,8 +805,33 @@ unsafe extern "system" fn wndproc(hwnd: HWND, m: u32, wp: WPARAM, lp: LPARAM) ->
                 start_scan(hwnd);
             }
             WM_CTLCOLORSTATIC => {
-                SetBkMode(HDC(wp.0 as *mut _), TRANSPARENT);
-                return LRESULT(GetSysColorBrush(COLOR_WINDOW).0 as isize);
+                let dc = HDC(wp.0 as *mut _);
+                let header = with(|s| s.header).is_some_and(|h| h.0 == lp.0 as *mut _);
+                SetBkMode(dc, TRANSPARENT);
+                SetTextColor(dc, COLORREF(if header { style::TEXT } else { style::DIM }));
+                return LRESULT(GetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND) as isize);
+            }
+            WM_DRAWITEM => {
+                style::draw_button(&*(lp.0 as *const DRAWITEMSTRUCT));
+                return LRESULT(1);
+            }
+            WM_NOTIFY if (*(lp.0 as *const NMHDR)).code == NM_CUSTOMDRAW => {
+                let draw = &mut *(lp.0 as *mut NMLVCUSTOMDRAW);
+                if draw.nmcd.hdr.hwndFrom != with(|s| s.list).unwrap_or_default() {
+                    return DefWindowProcW(hwnd, m, wp, lp);
+                }
+                return LRESULT(match draw.nmcd.dwDrawStage {
+                    CDDS_PREPAINT => CDRF_NOTIFYITEMDRAW,
+                    CDDS_ITEMPREPAINT => {
+                        // Drop the theme's selection color and paint ours.
+                        let selected = SendMessageW(draw.nmcd.hdr.hwndFrom, LVM_GETITEMSTATE, WPARAM(draw.nmcd.dwItemSpec), LPARAM(LVIS_SELECTED.0 as isize)).0 as u32 & LVIS_SELECTED.0 != 0;
+                        draw.nmcd.uItemState = NMCUSTOMDRAW_DRAW_STATE_FLAGS(draw.nmcd.uItemState.0 & !(CDIS_SELECTED.0 | CDIS_FOCUS.0));
+                        draw.clrText = COLORREF(style::TEXT);
+                        draw.clrTextBk = COLORREF(if selected { style::SELECTED } else { style::BG });
+                        CDRF_NEWFONT
+                    }
+                    _ => CDRF_DODEFAULT,
+                } as isize);
             }
             WM_DESTROY => PostQuitMessage(0),
             _ => return DefWindowProcW(hwnd, m, wp, lp),

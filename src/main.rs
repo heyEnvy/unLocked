@@ -14,6 +14,7 @@ mod dialog;
 mod eject;
 mod ports;
 mod scan;
+mod style;
 mod tray;
 mod ui;
 mod uninstall;
@@ -27,6 +28,7 @@ use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW};
 use windows::core::PCWSTR;
 
 fn main() {
+    style::dark_menus();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if util::is_elevated() {
         util::enable_debug_privilege();
